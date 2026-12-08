@@ -1,0 +1,222 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="description" content="HAB — живой рыбацкий хаб Приморского края: погода, давление, ветер, волны, приливы, течение, лёд, глубины и прогноз клёва. Интерактивная карта точек.">
+<meta name="theme-color" content="#061019">
+<meta name="color-scheme" content="dark">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="HAB Рыбалка">
+<meta name="format-detection" content="telephone=no">
+<title>HAB · Рыбалка Приморья — карта, лёд и прогноз клёва</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' rx='22' fill='%230b1c28'/%3E%3Ctext x='50' y='73' font-size='58' text-anchor='middle'%3E%F0%9F%8E%A3%3C/text%3E%3C/svg%3E">
+<link rel="apple-touch-icon" href="img/apple-touch-icon.png">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<a class="skip" href="#main">Перейти к содержимому</a>
+
+<header class="topbar">
+  <div class="brand">
+    <span class="logo" aria-hidden="true">HAB</span>
+    <div class="brand-text">
+      <h1>Рыбалка Приморья</h1>
+      <p>погода · давление · лёд · глубины · клёв</p>
+    </div>
+  </div>
+  <div class="top-right">
+    <div class="live" id="live" title="Данные обновляются автоматически"><i></i><span>LIVE</span></div>
+    <div class="clock" title="Время Владивостока">
+      <b id="clock">--:--:--</b>
+      <span id="dateLabel">—</span>
+    </div>
+    <button class="btn" id="refreshBtn" type="button">
+      <span class="ico" aria-hidden="true">⟳</span> Обновить
+    </button>
+  </div>
+</header>
+
+<main class="wrap" id="main">
+  <section class="panel spotbar">
+    <div class="field">
+      <label for="spot">Точка ловли</label>
+      <select id="spot"></select>
+    </div>
+    <div class="spot-info" id="spotInfo"></div>
+    <div class="updated" id="updated" role="status" aria-live="polite">Загрузка данных…</div>
+    <div class="nearby" id="nearby"></div>
+  </section>
+
+  <div id="alertSlot"></div>
+
+  <section class="panel map-panel">
+    <header class="panel-head">
+      <h2><span aria-hidden="true">🗺</span> Карта точек Приморья</h2>
+      <div class="map-legend">
+        <span class="lg-dot sea"></span> море
+        <span class="lg-dot fresh"></span> пресная вода
+        <button type="button" class="depth-toggle" id="depthToggle" aria-pressed="true" title="Показать или скрыть подписи глубин на карте"><span class="dt-mark" aria-hidden="true">≈</span> Глубины</button>
+        <span class="map-hint">клик по метке — прогноз и маршрут · колесо — масштаб</span>
+      </div>
+    </header>
+    <div id="map" class="leaflet-map" role="application" aria-label="Интерактивная карта точек ловли"></div>
+    <noscript><p class="muted">Для карты нужен JavaScript.</p></noscript>
+  </section>
+
+  <section class="hero">
+    <article class="panel verdict" id="verdict" aria-live="polite"></article>
+    <article class="panel metrics" id="metrics"></article>
+  </section>
+
+  <section class="panel chart-panel">
+    <header class="panel-head">
+      <h2><span aria-hidden="true">📈</span> Клёв по часам</h2>
+      <div class="seg" id="chartRange" role="group" aria-label="Горизонт графика">
+        <button type="button" data-range="24">24 ч</button>
+        <button type="button" data-range="48" class="on">48 ч</button>
+      </div>
+    </header>
+    <div class="chart" id="biteChart"></div>
+    <p class="legend">
+      <span class="lg bite"></span> индекс клёва, 0–100
+      <span class="lg sun"></span> восход / закат
+      <span class="lg now"></span> сейчас
+    </p>
+  </section>
+
+  <div class="two-col">
+    <section class="panel">
+      <h2><span aria-hidden="true">🌊</span> Прилив и течение</h2>
+      <div id="tide"></div>
+    </section>
+    <section class="panel">
+      <h2><span aria-hidden="true">🐟</span> Что ловить сейчас</h2>
+      <div id="species" class="species"></div>
+    </section>
+  </div>
+
+  <div class="two-col">
+    <section class="panel">
+      <h2><span aria-hidden="true">🧊</span> Лёд</h2>
+      <div id="ice"></div>
+    </section>
+    <section class="panel">
+      <h2><span aria-hidden="true">👥</span> Людность на точке</h2>
+      <div id="crowd"></div>
+    </section>
+  </div>
+
+  <section class="panel">
+    <h2><span aria-hidden="true">🕐</span> Ближайшие 24 часа</h2>
+    <div class="table-wrap">
+      <table class="hourly">
+        <thead>
+          <tr>
+            <th scope="col">Время</th>
+            <th scope="col">Погода</th>
+            <th scope="col">t°, °C</th>
+            <th scope="col">Давление, мм</th>
+            <th scope="col">Ветер, м/с</th>
+            <th scope="col" id="thWave">Волна, м</th>
+            <th scope="col">Клёв</th>
+          </tr>
+        </thead>
+        <tbody id="hourlyBody"></tbody>
+      </table>
+    </div>
+  </section>
+
+  <section class="panel">
+    <h2><span aria-hidden="true">🗓</span> Прогноз на 7 дней</h2>
+    <div class="days" id="days"></div>
+  </section>
+
+  <section class="panel reports-panel" id="reports">
+    <header class="panel-head">
+      <h2><span aria-hidden="true">📝</span> Отчёты рыбаков</h2>
+      <div class="seg" id="reportTabs" role="group" aria-label="Раздел отчётов">
+        <button type="button" data-rtab="feed" class="on">Журнал</button>
+        <button type="button" data-rtab="sources">Где смотреть</button>
+      </div>
+    </header>
+    <p class="reports-lead">Где, когда и на что клевало. Свои отчёты сохраняются в этом браузере; свежие чужие — по ссылкам во вкладке «Где смотреть».</p>
+
+    <div id="reportFeed">
+      <details class="report-add">
+        <summary>＋ Добавить отчёт</summary>
+        <form id="reportForm" class="report-form" novalidate>
+          <label>Точка<select id="rfSpot" required></select></label>
+          <label>Дата<input type="date" id="rfDate" required></label>
+          <label>Рыба<input id="rfFish" maxlength="60" placeholder="корюшка, камбала…" required></label>
+          <label>На что<input id="rfBait" maxlength="80" placeholder="самодур, балансир…"></label>
+          <label class="rf-wide">Комментарий<textarea id="rfNote" maxlength="280" rows="2" placeholder="глубина, проводка, размер, клёв…"></textarea></label>
+          <div class="rf-actions">
+            <button class="btn" type="submit">Сохранить</button>
+            <button class="btn ghost" type="button" id="reportShare">Скопировать шаблон</button>
+            <span class="rf-status" id="rfStatus" role="status"></span>
+          </div>
+        </form>
+      </details>
+
+      <div class="report-filter" id="reportFilter">
+        <span>Показать:</span>
+        <button type="button" data-rfilter="spot" class="on">эта точка</button>
+        <button type="button" data-rfilter="all">все</button>
+        <span class="report-count" id="reportCount"></span>
+      </div>
+      <div id="reportList" class="report-list"></div>
+    </div>
+
+    <div id="reportSources" class="source-wrap" hidden>
+      <p class="reports-lead">Свежие отчёты по точке «<b id="reportSpotName">—</b>»:</p>
+      <div id="reportLinks" class="source-grid"></div>
+      <p class="hint">Ссылки открываются в новой вкладке. Мы не перепубликуем чужие отчёты: читайте их у авторов и соблюдайте правила сообществ.</p>
+    </div>
+  </section>
+
+  <div class="two-col">
+    <section class="panel">
+      <h2><span aria-hidden="true">🧮</span> Как считается клёв</h2>
+      <ul class="factors">
+        <li><b>Давление и тренд</b><span>стабильное или плавный рост — плюс; резкие скачки — минус</span></li>
+        <li><b>Ветер и порывы</b><span>2–6 м/с комфортнее всего, сильный ветер режет клёв и опасен на воде</span></li>
+        <li><b>Осадки и облачность</b><span>слабый дождь и переменная облачность обычно не мешают</span></li>
+        <li><b>Волна и течение</b><span>умеренное движение воды активизирует рыбу, сильная волна — нет</span></li>
+        <li><b>Время суток и луна</b><span>рассвет, закат и солунарные периоды дают всплески активности</span></li>
+        <li><b>Сезон и вода</b><span>список видов и их температурные окна для Приморья</span></li>
+      </ul>
+      <p class="hint">Индекс — эвристическая оценка условий, а не гарантия улова. Считается на устройстве по данным прогноза, а не по отчётам с водоёма.</p>
+    </section>
+    <section class="panel">
+      <h2><span aria-hidden="true">🛟</span> Лёд и безопасность</h2>
+      <ul class="factors">
+        <li><b>Толщина льда</b><span>оценка по сумме отрицательных температур, снегу и типу водоёма</span></li>
+        <li><b>Ориентиры МЧС</b><span>10 см — минимум для человека, 15 см — для группы; техника — только по переправам</span></li>
+        <li><b>Где опаснее</b><span>устьи рек, течение, родники, трещины, тёмные пятна и участки под снегом</span></li>
+        <li><b>С собой</b><span>спасалки, верёвка 15–20 м, пешня, телефон в гермопакете, трезвая компания</span></li>
+      </ul>
+      <p class="hint">Расчёт льда — ориентировочный и <b>не заменяет проверку</b>. Перед выходом смотрите предупреждения <a href="https://25.mchs.gov.ru/" target="_blank" rel="noopener">МЧС Приморья</a> и спрашивайте местных.</p>
+    </section>
+  </div>
+
+  <section class="panel links-panel">
+    <h2><span aria-hidden="true">🔗</span> Полезные ссылки</h2>
+    <div id="links" class="link-groups"></div>
+  </section>
+</main>
+
+<footer class="foot">
+  <p><b>HAB · Рыбалка Приморья</b> — локальная панель. Погода, давление, волны, течение и приливы: Open-Meteo; карта: Esri / Leaflet. Клёв, лёд, людность и подбор видов считаются в браузере.</p>
+  <p>Оценки приближённые: приливы и лёд — модельные, людность — вероятностная, глубины — ориентировочные (GEBCO 2020) и не для навигации. Перед выходом на воду сверяйтесь с прогнозом Примгидромета и МЧС, соблюдайте правила рыболовства Дальневосточного бассейна.</p>
+</footer>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="js/spots.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>
