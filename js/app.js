@@ -386,6 +386,13 @@
     return Math.round((s.depth[0] + s.depth[1]) / 2);
   }
 
+  // На мелком масштабе метки мельче, иначе плотные районы Владивостока сливаются.
+  function markerRadius(s, z) {
+    const base = 6 + (s.crowd || 1);
+    const k = z >= 11 ? 1 : z <= 9 ? 0.6 : 0.8;
+    return base * k;
+  }
+
   function readDepthPref() {
     try { return localStorage.getItem(DEPTH_KEY) !== "0"; } catch (e) { return true; }
   }
@@ -1425,13 +1432,6 @@
     applyDepthVisibility();
     map.on("zoomend moveend resize", scheduleDepthLayout);
 
-    // На мелком масштабе метки мельче, иначе плотные районы Владивостока сливаются.
-    const markerRadius = (s, z) => {
-      const base = 6 + (s.crowd || 1);
-      const k = z >= 11 ? 1 : z <= 9 ? 0.6 : 0.8;
-      return base * k;
-    };
-
     for (const s of SPOTS) {
       const color = s.water === "sea" ? "#62b2ff" : "#8fe08a";
       const marker = L.circleMarker([s.lat, s.lon], {
@@ -1481,7 +1481,7 @@
       const on = id === state.spot.id;
       const base = s.water === "sea" ? "#62b2ff" : "#8fe08a";
       marker.setStyle({
-        radius: 6 + (s.crowd || 1) + (on ? 3 : 0),
+        radius: markerRadius(s, map.getZoom()) + (on ? 3 : 0),
         weight: on ? 3 : 2,
         color: on ? "#ffffff" : base,
         fillColor: base,
