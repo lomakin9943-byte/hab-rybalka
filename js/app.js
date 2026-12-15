@@ -1425,10 +1425,17 @@
     applyDepthVisibility();
     map.on("zoomend moveend resize", scheduleDepthLayout);
 
+    // На мелком масштабе метки мельче, иначе плотные районы Владивостока сливаются.
+    const markerRadius = (s, z) => {
+      const base = 6 + (s.crowd || 1);
+      const k = z >= 11 ? 1 : z <= 9 ? 0.6 : 0.8;
+      return base * k;
+    };
+
     for (const s of SPOTS) {
       const color = s.water === "sea" ? "#62b2ff" : "#8fe08a";
       const marker = L.circleMarker([s.lat, s.lon], {
-        radius: 6 + (s.crowd || 1),
+        radius: markerRadius(s, map.getZoom()),
         color, weight: 2, opacity: 0.95,
         fillColor: color, fillOpacity: 0.5
       }).addTo(map);
@@ -1438,13 +1445,19 @@
       markers.set(s.id, marker);
     }
 
+    map.on("zoomend", () => {
+      const z = map.getZoom();
+      for (const s of SPOTS) markers.get(s.id)?.setRadius(markerRadius(s, z));
+    });
+
     // На широком экране — привычный центр Приморья; на телефоне — юг края,
     // где больше всего точек; на планшете — вписать все точки.
     const startSize = map.getSize();
     if (startSize.x >= 900) {
       map.setView([43.92, 133.65], 7);
     } else if (startSize.x < 560) {
-      map.setView([43.28, 132.08], 8);
+      // На телефоне — Владивосток, Русский остров и Суйфун: там плотность точек выше всего.
+      map.setView([43.25, 131.95], 9);
     } else {
       map.fitBounds(L.latLngBounds(SPOTS.map((s) => [s.lat, s.lon])), { padding: [10, 10], maxZoom: 8 });
     }
